@@ -16,10 +16,12 @@
   "dependencies": {
     "dotenv": "^17.2.1",
     "express": "^5.1.0",
-    "imapflow": "^1.0.191"
+    "imapflow": "^1.0.191",
+    "mailparser": "^3.7.4"
   },
   "devDependencies": {
     "@types/express": "^5.0.1",
+    "@types/mailparser": "^3.4.6",
     "nodemon": "^3.1.9",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.2"
