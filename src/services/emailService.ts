@@ -1,13 +1,14 @@
 import { ImapFlow, ImapFlowOptions } from "imapflow";
 import { simpleParser } from "mailparser";
+import { AccountConfig } from "../types";
 
 class EmailService {
   private client: ImapFlow;
-  private accConfig: ImapFlowOptions & { id: string };
+  private accConfig: AccountConfig;
 
-  constructor(accConfig: ImapFlowOptions & { id: string }) {
+  constructor(accConfig: AccountConfig) {
     this.accConfig = accConfig;
-    this.client = new ImapFlow(this.accConfig);
+    this.client = new ImapFlow(this.accConfig as ImapFlowOptions);
   }
 
   public init = async (): Promise<void> => {
