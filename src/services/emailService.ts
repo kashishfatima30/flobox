@@ -1,6 +1,7 @@
 import { ImapFlow, ImapFlowOptions } from "imapflow";
 import { simpleParser } from "mailparser";
 import { AccountConfig } from "../types";
+import { esClient } from "../utils/esClient";
 
 class EmailService {
   private client: ImapFlow;
@@ -71,14 +72,17 @@ class EmailService {
 
       if (emailUids && emailUids.length > 0) {
         // load email by converting array of emailUids to comma seperated uids
-        await this.fetchEmailsByUID(emailUids.join(","));
+        await this.fetchEmailsByUID(emailUids.join(","), emailFolder);
       }
     } catch (e: unknown) {
       console.error(`error loading ${emailFolder} for ${this.accConfig.id}`);
     }
   };
 
-  private fetchEmailsByUID = async (emailUids: string): Promise<void> => {
+  private fetchEmailsByUID = async (
+    emailUids: string,
+    folder: string
+  ): Promise<void> => {
     try {
       const messages = this.client.fetch(emailUids, {
         envelope: true,
@@ -92,7 +96,31 @@ class EmailService {
           `[${this.accConfig.id}] Fetched and parsed email with UID ${msg.uid}: "${parsedEmail}"`
         );
 
-        // later Save the processed email to database
+        let toValue = "";
+        if (parsedEmail.to) {
+          if (Array.isArray(parsedEmail.to)) {
+            toValue = (parsedEmail.to as any[])
+              .map((t) => t.address || "")
+              .join(", ");
+          } else {
+            toValue = (parsedEmail.to as any).text || "";
+          }
+        }
+
+        await esClient.index({
+          index: "emails-v2",
+          id: msg.uid.toString(),
+          document: {
+            subject: parsedEmail.subject || "",
+            from: parsedEmail.from?.text || "",
+            to: toValue,
+            date: parsedEmail.date || new Date(),
+            text: parsedEmail.text || parsedEmail.html || "",
+            messageId: parsedEmail.messageId || "",
+            account_id: this.accConfig.id,
+            folder,
+          },
+        });
       }
     } catch (e: unknown) {
       console.error(`error loading emails for ${this.accConfig.id}`, e);
