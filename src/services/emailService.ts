@@ -11,64 +11,69 @@ class EmailService {
   constructor(accConfig: AccountConfig) {
     this.accConfig = accConfig;
     this.client = new ImapFlow(this.accConfig as ImapFlowOptions);
+    this.setupEventHandlers();
   }
 
-  public init = async (): Promise<void> => {
-    console.log(`connecting to account ${this.accConfig.id}`);
-    // try connecting
-    try {
-      await this.client.connect();
-      console.log(`Connection successful for ${this.accConfig.id}`);
-    } catch (e) {
-      console.error(`error conencting to account ${this.accConfig.id}`, e);
-    }
-
-    // if connected properly, setup events (ImapFlow extends events emitter)
-    // conenction closed
+  private setupEventHandlers = (): void => {
     this.client.on("close", () => {
-      console.log(`connection closed for: ${this.accConfig.id}`);
-      // try opening connection again
-      this.client.connect();
+      console.log(`Connection closed for: ${this.accConfig.id}.`);
     });
 
-    // new email
+    this.client.on("error", (err) => {
+      console.error(`${this.accConfig.id} Error:`, err);
+    });
+
     this.client.on("exists", async (data) => {
       if (!this.client.mailbox) {
         console.error("No mailbox selected, cannot process new email.");
         return;
       }
       const currentMailbox = this.client.mailbox.path;
-
       try {
         const messages = this.client.fetch(data.count.toString(), {
           envelope: true,
           source: true,
         });
         for await (const msg of messages) {
-          // For new emails categorize
           await this.processAndIndexEmail(msg, currentMailbox, true);
         }
       } catch (e) {
         console.error("Error processing new email:", e);
       }
     });
+  };
 
-    // error
-    this.client.on("error", (err) => {
-      console.error(`${this.accConfig.id} Error:`, err);
-    });
+  public connect = async (): Promise<void> => {
+    console.log(`Connecting to account ${this.accConfig.id}`);
+    try {
+      if (!this.client.usable) {
+        await this.client.connect();
+        console.log(`Connection successful for ${this.accConfig.id}`);
+      }
+    } catch (e) {
+      console.error(`Error connecting to account ${this.accConfig.id}`, e);
+      throw e;
+    }
+  };
 
-    // fetch last 30 days emails (uncategorized)
-    await this.fetchEmails({ emailFolder: "INBOX", days: 30 });
-
-    // go into idle mode to listen for new
+  public startIdle = async (): Promise<void> => {
     try {
       if (!this.client.idling) {
         await this.client.idle();
+        console.log(`Account ${this.accConfig.id} is now in idle mode.`);
       }
-    } catch (e: unknown) {
-      console.error(`cannot idle for ${this.accConfig.id}`, e);
+    } catch (e) {
+      console.error(`Cannot idle for ${this.accConfig.id}`, e);
     }
+  };
+
+  public syncLast30Days = async (): Promise<void> => {
+    console.log(`Starting 30-day sync for account ${this.accConfig.id}`);
+    await this.connect();
+    await this.fetchEmails({ emailFolder: "INBOX", days: 30 });
+    // disconnect after sync is complete
+    await this.stopMailSync();
+    console.log(`Finished 30-day sync for account ${this.accConfig.id}`);
   };
 
   public fetchEmails = async ({
@@ -110,10 +115,6 @@ class EmailService {
     } catch (e: unknown) {
       console.error(`error loading emails for ${this.accConfig.id}`, e);
     }
-  };
-
-  public stopMailSync = async (): Promise<void> => {
-    await this.client.logout();
   };
 
   private processAndIndexEmail = async (
@@ -163,6 +164,13 @@ class EmailService {
         category,
       },
     });
+  };
+
+  public stopMailSync = async (): Promise<void> => {
+    console.log(`Logging out account ${this.accConfig.id}`);
+    if (this.client.usable) {
+      await this.client.logout();
+    }
   };
 }
 
