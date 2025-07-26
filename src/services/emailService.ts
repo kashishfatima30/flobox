@@ -2,6 +2,7 @@ import { ImapFlow, ImapFlowOptions } from "imapflow";
 import { simpleParser } from "mailparser";
 import { AccountConfig } from "../types";
 import { esClient } from "../utils/esClient";
+import { categorizationChain } from "../utils/categorizer";
 
 class EmailService {
   private client: ImapFlow;
@@ -31,9 +32,25 @@ class EmailService {
     });
 
     // new email
-    this.client.on("exists", (mail) => {
-      console.log(`New email for ${this.accConfig.id} data: ${mail}`);
-      // fetch email later
+    this.client.on("exists", async (data) => {
+      if (!this.client.mailbox) {
+        console.error("No mailbox selected, cannot process new email.");
+        return;
+      }
+      const currentMailbox = this.client.mailbox.path;
+
+      try {
+        const messages = this.client.fetch(data.count.toString(), {
+          envelope: true,
+          source: true,
+        });
+        for await (const msg of messages) {
+          // For new emails categorize
+          await this.processAndIndexEmail(msg, currentMailbox, true);
+        }
+      } catch (e) {
+        console.error("Error processing new email:", e);
+      }
     });
 
     // error
@@ -41,8 +58,8 @@ class EmailService {
       console.error(`${this.accConfig.id} Error:`, err);
     });
 
-    // call method to fetch emails for the last 30 days
-    await this.fetchEmails();
+    // fetch last 30 days emails (uncategorized)
+    await this.fetchEmails({ emailFolder: "INBOX", days: 30 });
 
     // go into idle mode to listen for new
     try {
@@ -61,13 +78,11 @@ class EmailService {
     emailFolder?: string;
     days?: number;
   } = {}): Promise<void> => {
-    // try opening the mailbox folder and retreving the emails
     try {
       await this.client.mailboxOpen(emailFolder);
       const lastNDays = new Date();
       lastNDays.setDate(lastNDays.getDate() - days);
 
-      // get uids of all the emails in last 30 days
       const emailUids = await this.client.search({ since: lastNDays });
 
       if (emailUids && emailUids.length > 0) {
@@ -90,37 +105,7 @@ class EmailService {
       });
 
       for await (const msg of messages) {
-        if (!msg.source) continue;
-        const parsedEmail = await simpleParser(msg.source);
-        console.log(
-          `[${this.accConfig.id}] Fetched and parsed email with UID ${msg.uid}: "${parsedEmail}"`
-        );
-
-        let toValue = "";
-        if (parsedEmail.to) {
-          if (Array.isArray(parsedEmail.to)) {
-            toValue = (parsedEmail.to as any[])
-              .map((t) => t.address || "")
-              .join(", ");
-          } else {
-            toValue = (parsedEmail.to as any).text || "";
-          }
-        }
-
-        await esClient.index({
-          index: "emails-v2",
-          id: msg.uid.toString(),
-          document: {
-            subject: parsedEmail.subject || "",
-            from: parsedEmail.from?.text || "",
-            to: toValue,
-            date: parsedEmail.date || new Date(),
-            text: parsedEmail.text || parsedEmail.html || "",
-            messageId: parsedEmail.messageId || "",
-            account_id: this.accConfig.id,
-            folder,
-          },
-        });
+        await this.processAndIndexEmail(msg, folder, false);
       }
     } catch (e: unknown) {
       console.error(`error loading emails for ${this.accConfig.id}`, e);
@@ -129,6 +114,55 @@ class EmailService {
 
   public stopMailSync = async (): Promise<void> => {
     await this.client.logout();
+  };
+
+  private processAndIndexEmail = async (
+    msg: any,
+    folder: string,
+    shouldCategorize: boolean = false
+  ): Promise<void> => {
+    if (!msg.source) return;
+
+    const parsedEmail = await simpleParser(msg.source);
+    let category = "Uncategorized";
+
+    if (shouldCategorize) {
+      const result = await categorizationChain.invoke({
+        subject: parsedEmail.subject || "No Subject",
+        body: (parsedEmail.text || "").substring(0, 4000),
+      });
+      category = result.category;
+      console.log(
+        `[${this.accConfig.id}] New email categorized as: ${category}`
+      );
+    }
+
+    let toValue = "";
+    if (parsedEmail.to) {
+      if (Array.isArray(parsedEmail.to)) {
+        toValue = (parsedEmail.to as any[])
+          .map((t) => t.address || "")
+          .join(", ");
+      } else {
+        toValue = (parsedEmail.to as any).text || "";
+      }
+    }
+
+    await esClient.index({
+      index: "emails-v2",
+      id: msg.uid.toString(),
+      document: {
+        subject: parsedEmail.subject || "",
+        from: parsedEmail.from?.text || "",
+        to: toValue,
+        date: parsedEmail.date || new Date(),
+        text: parsedEmail.text || parsedEmail.html || "",
+        messageId: parsedEmail.messageId || "",
+        folder: folder,
+        account_id: this.accConfig.id,
+        category,
+      },
+    });
   };
 }
 

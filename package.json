@@ -14,9 +14,13 @@
   "author": "gm@sahilraj.xyz",
   "license": "MIT",
   "dependencies": {
+    "@elastic/elasticsearch": "^8.18.2",
+    "@langchain/core": "^0.3.66",
+    "@langchain/openai": "^0.6.3",
     "dotenv": "^17.2.1",
     "express": "^5.1.0",
     "imapflow": "^1.0.191",
+    "langchain": "^0.3.30",
     "mailparser": "^3.7.4"
   },
   "devDependencies": {
