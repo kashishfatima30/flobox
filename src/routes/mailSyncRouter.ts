@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { mailSyncController } from "../controllers/mailSync.middleware";
+import { mailSyncController } from "../controllers/mailSync.controller";
 
 const mailSyncRouter = Router();
 
