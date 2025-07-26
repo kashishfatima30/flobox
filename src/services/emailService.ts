@@ -150,7 +150,7 @@ class EmailService {
       }
     }
 
-    if (category.toLowerCase() === "interested") {
+    if (category === "Interested") {
       const payload = {
         subject: parsedEmail.subject,
         from: parsedEmail.from?.text,
