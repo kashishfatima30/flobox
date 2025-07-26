@@ -57,8 +57,9 @@ class EmailService {
     }
   };
 
-  public startIdle = async (): Promise<void> => {
+  public startIdle = async (folder: string = "INBOX"): Promise<void> => {
     try {
+      await this.client.mailboxOpen(folder);
       if (!this.client.idling) {
         await this.client.idle();
         console.log(`Account ${this.accConfig.id} is now in idle mode.`);

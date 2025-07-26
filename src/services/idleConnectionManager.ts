@@ -20,7 +20,9 @@ class IdleConnectionManager {
   ): Promise<string> {
     const service = new EmailService(accConfig);
     await service.connect();
-    await service.startIdle();
+    service.startIdle("INBOX").catch((err) => {
+      console.error(`[BACKGROUND_IDLE_ERROR] Account ${accConfig.id}:`, err);
+    });
 
     const connectionId = randomUUID();
     this.activeConnections.set(connectionId, service);
