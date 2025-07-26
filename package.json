@@ -17,6 +17,8 @@
     "@elastic/elasticsearch": "^8.18.2",
     "@langchain/core": "^0.3.66",
     "@langchain/openai": "^0.6.3",
+    "@slack/webhook": "^7.0.5",
+    "axios": "^1.11.0",
     "dotenv": "^17.2.1",
     "express": "^5.1.0",
     "imapflow": "^1.0.191",

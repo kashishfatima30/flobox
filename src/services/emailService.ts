@@ -3,6 +3,7 @@ import { simpleParser } from "mailparser";
 import { AccountConfig } from "../types";
 import { esClient } from "../utils/esClient";
 import { categorizationChain } from "../utils/categorizer";
+import { notificationService } from "./notificationService";
 
 class EmailService {
   private client: ImapFlow;
@@ -147,6 +148,19 @@ class EmailService {
       } else {
         toValue = (parsedEmail.to as any).text || "";
       }
+    }
+
+    if (category.toLowerCase() === "interested") {
+      const payload = {
+        subject: parsedEmail.subject,
+        from: parsedEmail.from?.text,
+        text: parsedEmail.text,
+      };
+
+      Promise.allSettled([
+        notificationService.sendSlackNotification(payload),
+        notificationService.triggerWebhook(payload),
+      ]);
     }
 
     await esClient.index({
