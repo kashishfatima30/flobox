@@ -58,7 +58,7 @@ Flobox is a Node.js service for synchronizing and monitoring email accounts via 
 ### 1. Sync Emails
 **POST** `/sync`
 
-Start syncing emails from the last 30 days for a given account.
+Start syncing emails from the last 30 days for a given email account.
 
 **Request Body:**
 ```json
