@@ -1,4 +1,4 @@
-import { ImapFlow, ImapFlowOptions } from "imapflow";
+import { ImapFlow, ImapFlowOptions, FetchMessageObject } from "imapflow";
 import { simpleParser } from "mailparser";
 import { AccountConfig } from "../types";
 import { esClient } from "../utils/esClient";
@@ -120,7 +120,7 @@ class EmailService {
   };
 
   private processAndIndexEmail = async (
-    msg: any,
+    msg: FetchMessageObject,
     folder: string,
     shouldCategorize: boolean = false
   ): Promise<void> => {
